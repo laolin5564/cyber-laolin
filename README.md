@@ -1,186 +1,201 @@
-# 赛博老林
+# Cyber Laolin
 
-把老林自己的微信聊天记录、本人发言和朋友圈内容蒸馏成一个私有 Codex skill。
+<p align="center">
+  <strong>A privacy-first Codex skill for distilling personal judgment, communication rhythm, and delivery preferences.</strong>
+</p>
 
-这个仓库只保存流程、脚本和 skill 外壳。原始数据与中间产物默认不进入 git。
+<p align="center">
+  <a href="#quick-start">Quick start</a>
+  ·
+  <a href="#privacy-model">Privacy model</a>
+  ·
+  <a href="#project-structure">Project structure</a>
+  ·
+  <a href="#validation">Validation</a>
+</p>
 
-## 核心目标
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-blue">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
+  <img alt="Private data" src="https://img.shields.io/badge/private%20data-not%20committed-orange">
+</p>
 
-最终产物不是“复读聊天记录”，而是一个能运行的 `cyber-laolin` skill：
+## What This Is
 
-- 用老林的判断框架审视问题
-- 用老林的表达节奏起草回复、朋友圈、复盘和交付说明
-- 保留隐私边界，不把聊天对象和原始语料暴露给 skill 使用者
-- 遇到事实问题先查当前证据，不把个人风格当事实来源
+Cyber Laolin turns a private writing corpus into a Codex skill that can draft, review, and reason in a specific personal style.
 
-## 数据入口
+The point is not to copy old messages. The point is to extract reusable patterns:
 
-优先使用本机已经解密和标准化过的微信采集结果：
+- how a person frames decisions
+- how they explain technical and product tradeoffs
+- how direct or detailed their replies should be
+- where they draw privacy and evidence boundaries
+- what kind of output they would reject as generic or too AI-like
 
-```bash
-python3 scripts/export_wechat_self.py \
-  --collector-db /Users/laolin/wechat-decrypt/collector.db \
-  --sns-db /Users/laolin/wechat-decrypt/decrypted/sns/sns.db \
-  --wechat-dir /Users/laolin/wechat-decrypt \
-  --output data/processed/self_messages.jsonl
+The included skill lives in [`skills/cyber-laolin`](skills/cyber-laolin). It is designed for Chinese replies by default, but the pipeline is general enough to adapt to another private style profile.
+
+## Why It Exists
+
+Most "write in my style" prompts either overfit to examples or leak private context. This project treats personal style as a distillation problem:
+
+1. collect only self-authored records
+2. redact sensitive details before analysis
+3. produce aggregate evidence
+4. promote only repeatable patterns into the skill
+5. validate that private artifacts never enter the installed skill
+
+That makes the skill useful for real work while keeping raw messages out of Git and out of the runtime package.
+
+## How It Works
+
+```mermaid
+flowchart LR
+  A["Private corpus"] --> B["Redaction and self-message export"]
+  B --> C["Style evidence digest"]
+  C --> D["Semantic distillation"]
+  D --> E["Skill references"]
+  E --> F["Privacy and behavior checks"]
+  F --> G["Installable Codex skill"]
 ```
 
-这个脚本默认：
+The public repository contains the pipeline, tests, prompt templates, and a sanitized skill package. Private inputs and intermediate review packs stay under `data/processed/`, which is ignored by Git.
 
-- 只导出 `sender='__self__'` 的本人发言
-- 尝试从本机配置推断 `self_wxid` 后导出本人朋友圈
-- 默认只写 `redacted_text`，不保留原文
-- 输出只落在 `data/processed/`，该目录被 git 忽略
+## Quick Start
 
-也可以把手工导出的聊天文本、朋友圈文本或 CSV/JSON 文件放到 `data/raw/`，再用：
+Clone the repo:
+
+```bash
+git clone https://github.com/laolin5564/cyber-laolin.git
+cd cyber-laolin
+```
+
+Create a Python environment if you want one:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install pyyaml
+```
+
+Put your private source material in one of two places:
+
+- exported WeChat-style SQLite data, configured with CLI flags or environment variables
+- manually exported `.txt`, `.md`, `.csv`, `.json`, or `.jsonl` files under `data/raw/`
+
+Manual corpus import:
 
 ```bash
 python3 scripts/ingest_personal_corpus.py \
   --input data/raw \
   --output data/processed/manual_self_messages.jsonl \
-  --speaker "老林,laolin,你的微信昵称"
+  --speaker "your-name,your-alias"
 ```
 
-## 蒸馏流程
-
-一键刷新、验证并安装到 Codex：
+Full private build:
 
 ```bash
-python3 scripts/build_cyber_laolin.py
+python3 scripts/build_cyber_laolin.py \
+  --collector-db "$CYBER_LAOLIN_COLLECTOR_DB" \
+  --sns-db "$CYBER_LAOLIN_SNS_DB" \
+  --wechat-dir "$CYBER_LAOLIN_WECHAT_DIR"
 ```
 
-这会额外生成一个私有人工校准包：
-
-```text
-data/processed/review_pack.md
-```
-
-它只用于本地人工 review，不能复制进 skill。
-
-你可以在 `Review` 列填写：
-
-- `keep`
-- `wrong-label`
-- `not-me`
-- `public-risk`
-
-然后生成校准报告：
-
-```bash
-python3 scripts/apply_review_feedback.py \
-  --review-pack data/processed/review_pack.md \
-  --output data/processed/calibration_feedback.md \
-  --skill-summary-output skills/cyber-laolin/references/calibration_summary.md
-```
-
-其中 `calibration_feedback.md` 是私有详细聚合报告，保留在 `data/processed/`；`calibration_summary.md` 是 skill-safe 的聚合摘要，不包含原句。
-
-只想在一键流程里解析已标注的 review pack：
-
-```bash
-python3 scripts/build_cyber_laolin.py --apply-review-feedback
-```
-
-只构建和验证，不安装：
+Build and validate without installing:
 
 ```bash
 python3 scripts/build_cyber_laolin.py --no-install
 ```
 
-复用已有导出数据构建：
+## Using The Skill
 
-```bash
-python3 scripts/build_cyber_laolin.py --skip-export --apply-review-feedback
+After installation, invoke it explicitly:
+
+```text
+Use $cyber-laolin to draft this as a concise Chinese reply in Laolin's voice.
 ```
 
-跑合成数据回归测试：
+The skill is intentionally not implicit. It should only run when the user asks for this style or judgment mode.
+
+Good use cases:
+
+- concise private replies
+- technical handoffs
+- business-readable delivery recaps
+- product critique
+- public posts that should sound human rather than generic
+- review prompts with clear evidence and pass criteria
+
+## Privacy Model
+
+Hard boundaries:
+
+- raw messages are never copied into `skills/cyber-laolin`
+- `data/raw/*` and `data/processed/*` are ignored by Git
+- contact names, chatroom IDs, wxids, phone numbers, addresses, tokens, account IDs, and private operational details must not enter the skill
+- public writing should generalize private specifics
+- facts must come from current evidence, not from a style profile
+
+The skill package may contain aggregate statistics and synthesized style guidance. It must not contain raw source messages or review snippets.
+
+## Project Structure
+
+```text
+.
+├── data/
+│   ├── raw/                 # local-only private source files
+│   └── processed/           # local-only generated artifacts
+├── prompts/
+│   └── distill_style_profile.md
+├── scripts/
+│   ├── export_wechat_self.py
+│   ├── ingest_personal_corpus.py
+│   ├── profile_corpus.py
+│   ├── semantic_distill.py
+│   ├── refresh_skill_profile.py
+│   ├── privacy_check.py
+│   ├── style_quality_check.py
+│   └── skill_behavior_check.py
+├── skills/
+│   └── cyber-laolin/
+│       ├── SKILL.md
+│       ├── agents/openai.yaml
+│       └── references/
+└── tests/
+    └── test_pipeline.py
+```
+
+## Validation
+
+Run the full test suite:
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-下面是拆开的手工流程。
-
-1. 生成脱敏证据摘要：
-
-```bash
-python3 scripts/profile_corpus.py \
-  --input data/processed/self_messages.jsonl \
-  --output data/processed/style_evidence.md \
-  --json-output data/processed/style_evidence.json
-```
-
-2. 生成私有语料 review：
-
-```bash
-python3 scripts/corpus_review.py \
-  --input data/processed/self_messages.jsonl \
-  --output data/processed/corpus_review.md
-```
-
-3. 生成第二轮语义蒸馏 profile：
-
-```bash
-python3 scripts/semantic_distill.py \
-  --input data/processed/self_messages.jsonl \
-  --output data/processed/semantic_distillation.md \
-  --profile-output data/processed/style_profile_v1.md
-```
-
-4. 如果要人工/模型精炼，用 `prompts/distill_style_profile.md`、`data/processed/style_evidence.md` 和 `data/processed/semantic_distillation.md` 生成：
-
-```text
-data/processed/style_profile.md
-```
-
-如果不做人工精炼，可以直接使用 `data/processed/style_profile_v1.md`。
-
-5. 刷新 skill 引用资料：
-
-```bash
-python3 scripts/refresh_skill_profile.py \
-  --evidence data/processed/style_evidence.md \
-  --manual-profile data/processed/style_profile_v1.md \
-  --skill-dir skills/cyber-laolin
-```
-
-6. 验证 skill：
+Run skill-level checks:
 
 ```bash
 python3 scripts/privacy_check.py skills/cyber-laolin
 python3 scripts/style_quality_check.py skills/cyber-laolin
 python3 scripts/skill_behavior_check.py skills/cyber-laolin
-python3 /Users/laolin/.codex/skills/.system/skill-creator/scripts/quick_validate.py \
-  skills/cyber-laolin
 ```
 
-## 原则
+Check which files Git would publish:
 
-- 只蒸馏表达方式、判断框架、偏好和工作流，不蒸馏聊天对象隐私。
-- 原始微信数据库、联系人库、附件、图片、语音、视频不进入仓库。
-- 原始聊天记录不直接进入 `SKILL.md` 或 skill references。
-- 先脱敏、再摘要、再归纳；手机号、微信号、账号、地址、密钥、带 token 的链接不得进入 skill。
-- 任何“老林式结论”必须能追溯到本地摘要证据；证据不足就标 `待确认`。
+```bash
+git ls-files --others --exclude-standard
+git check-ignore -v data/processed/self_messages.jsonl
+```
 
-## 安装边界
+## Design Principles
 
-`scripts/build_cyber_laolin.py` 只安装 `skills/cyber-laolin`，不会安装 `data/processed`。
+- Distill style, not secrets.
+- Prefer evidence over vibes.
+- Promote repeatable patterns, not one-off quotes.
+- Keep public skill files synthetic or aggregate-only.
+- Mark unknown facts as pending instead of inventing context.
+- Validate privacy before installation or publication.
 
-安装前后会检查这些私有产物没有进入 skill：
+## License
 
-- `self_messages.jsonl`
-- `style_evidence.md`
-- `style_evidence.json`
-- `semantic_distillation.md`
-- `style_profile_v1.md`
-- `corpus_review.md`
-- `review_pack.md`
-- `calibration_feedback.md`
-
-## 已验证状态
-
-- 当前真实语料导出数量：12005 条本人内容
-- 微信本人发言：11889 条
-- 本人朋友圈：116 条
-- 已安装到：`/Users/laolin/.codex/skills/cyber-laolin`
-- 已通过：编译、单测、隐私检查、结构检查、行为检查、安装目录私有产物检查
+MIT. See [`LICENSE`](LICENSE).

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WECHAT_DIR = os.environ.get("CYBER_LAOLIN_WECHAT_DIR", "~/wechat-decrypt")
 DEFAULT_COLLECTOR_DB = os.environ.get("CYBER_LAOLIN_COLLECTOR_DB", f"{DEFAULT_WECHAT_DIR}/collector.db")
 DEFAULT_SNS_DB = os.environ.get("CYBER_LAOLIN_SNS_DB", f"{DEFAULT_WECHAT_DIR}/decrypted/sns/sns.db")
-DEFAULT_INSTALL_DIR = "/Users/laolin/.codex/skills/cyber-laolin"
+DEFAULT_INSTALL_DIR = os.environ.get("CYBER_LAOLIN_INSTALL_DIR", "~/.codex/skills/cyber-laolin")
 PRIVATE_FILENAMES = {
     "self_messages.jsonl",
     "style_evidence.md",
@@ -106,7 +106,7 @@ def install_skill(skill_dir: Path, install_dir: Path) -> None:
 def main() -> int:
     args = parse_args()
     skill_dir = resolve_path(args.skill_dir)
-    install_dir = Path(args.install_dir)
+    install_dir = Path(args.install_dir).expanduser()
     processed = resolve_path(args.processed_dir)
     processed.mkdir(parents=True, exist_ok=True)
 
